@@ -34,7 +34,9 @@ class MixtapeHud:
         self.opening_image = self.opening_result = None
         self.opening_task = None
         self.opening_next_read = 0.0
-        self.opening_engine = LazyEngine(SMALL_CROP_PARAMS, clock=clock)
+        # 开局标题单独一个引擎：在后台线程读，主循环的引擎可能同时在读开局画面，RapidOCR 不保证能两个线程同时用，
+        # 加锁共用又会让截图线程等。实测比主引擎多占约 12–15 MB，只在开局横幅前后用几秒，闲置一会儿就释放。
+        self.opening_engine = LazyEngine(SMALL_CROP_PARAMS, cfg["opening_engine_idle_seconds"], clock=clock)
         self.opening_lock = threading.Lock()
         self.opening_idle_timer = None
         self.base = cfg["base_resolution"]
