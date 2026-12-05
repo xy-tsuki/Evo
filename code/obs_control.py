@@ -9,6 +9,7 @@ OBS 怎么抓画面、什么画质、几条音轨都按玩家自己在 OBS 里�
 - ObsRecording：录一局（start / poll / mark / hud_change / since_t0 / finish / abort，内置 OBS 的 obs_engine.EmbeddedRecording 也是它），
   停下以后把 OBS 录的文件原样转成 MP4（只换封装、不重新压缩，画质不变，加 +faststart：剪高光读文件开头的索引），
   存进 Evo 的保存位置（和 Evo 自己录的一样按月份放、旁边同名 .json），转好了删掉 OBS 那边的原文件（用户 11-29 定的）
+  先写成 <名字>.mp4.part、写完再改名；被强行结束留下的 .mp4.part 下次开录时删掉（clean_stale_parts）
 密码只存在本机的 settings.json（recording_obs），不写进日志、不放回网页。
 """
 
@@ -16,6 +17,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -492,11 +494,38 @@ def describe(conf, timeout=1.5, settings=None):
 
 # ---------- 录一局 ----------
 
+PART_SUFFIX = ".mp4.part"  # Evo 自己写到一半的 MP4（OBS 成片转封装、剪高光）：写完才改成 .mp4
+STALE_PART_SECONDS = 600  # 这么久没改过的 .mp4.part 才算残留：别的进程（面板剪高光）正在写的一直在变
+MONTH_DIR = re.compile(r"^\d{4}-\d{2}$")  # 录像按月份放的文件夹（2026-12）
+
+
+def clean_stale_parts(out_dir, before, log=print):
+    """删掉上次 Evo 被强行结束时留下的 .mp4.part（托盘 60 秒强制结束记录程序时，转封装、剪高光可能正写到一半）。
+    这些文件面板不列、enforce_limit 不算，可能有好几 GB，还会让下一次同名的录像改用 _2。
+    只看保存位置里的月份文件夹、只删 .mp4.part；before 是这次开录前的时刻（time.time），之前 STALE_PART_SECONDS 秒内还改过的不动。
+    OBS 那边的原文件要等成片放进录像库以后才删，所以删掉 .part 不会丢录像。返回删掉的文件。"""
+    root = Path(out_dir)
+    removed = []
+    for folder in (p for p in root.iterdir() if p.is_dir() and MONTH_DIR.match(p.name)) if root.is_dir() else ():
+        for part in folder.glob(f"*{PART_SUFFIX}"):
+            try:
+                if not part.is_file() or part.stat().st_mtime >= before - STALE_PART_SECONDS:
+                    continue
+                size_mb = part.stat().st_size / 2 ** 20
+                part.unlink()
+            except OSError as e:
+                log(f"录像：上次写到一半的 {part.name} 删不掉（{e.strerror or e}）")
+                continue
+            removed.append(part)
+            log(f"录像：删掉上次写到一半的 {folder.name}/{part.name}（{size_mb:.0f} MB）")
+    return removed
+
+
 def _reserve_recording_output(preferred):
     """用临时 MP4 独占这组文件名，避开已有录像、侧车及正在发布的任务。"""
     for number in count(1):
         out = preferred if number == 1 else preferred.with_stem(f"{preferred.stem}_{number}")
-        part = out.with_suffix(".mp4.part")
+        part = out.with_suffix(PART_SUFFIX)
         try:
             part.touch(exist_ok=False)
         except FileExistsError:

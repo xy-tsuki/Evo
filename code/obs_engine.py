@@ -21,7 +21,8 @@ A 卡、驱动版本、5060 都踩过坑）。精简版是 tools/obs_lite.py 做
   （麦克风音量在 OBS 里是整个源的音量：混音和麦克风那条都跟着变，Evo 自己录时只改混音里的）
 - 录完：沿用 obs_control.ObsRecording（停下、原样转成 MP4 放进保存位置、写 .json；对局中被停了照常收那段）
 - 设置页：检测编码器（probe，结果记进设置，打开设置页不用每次启动 OBS）、测试麦克风（MicCheck：启动一次 OBS 只录麦克风）
-- Evo 崩了时 OBS 录到一半的文件：下次开录前转成 MP4 收进录像页（recover_leftovers，名字后面加"_未完成"）
+- Evo 崩了时 OBS 录到一半的文件：下次开录前转成 MP4 收进录像页（recover_leftovers，名字后面加"_未完成"）；
+  被强行结束时 Evo 写到一半的 .mp4.part 同时删掉
 - 设置页（面板进程）和记录程序（记录子进程）可能同时启动内置 OBS：改它的设置文件到它读完设置之间加锁（config_lock）
 """
 
@@ -1640,7 +1641,10 @@ def recover_leftovers(ffmpeg, out_dir, log=print, before=None):
     """Evo 崩了、被结束时内置 OBS 录到一半的文件（录像文件夹里的 _recording_obs）：转成 MP4 放进月份文件夹
     （名字照开始的时刻、后面加"_未完成"，旁边一个只有基本信息的 .json，没有事件），转好了删掉原文件；空文件直接删掉。
     记录程序第一次开录以后在后台做一次：before 是这一局开录前的时刻（time.time），这以后还在写的（就是这一局）不动。
+    顺便删掉上次被强行结束时 Evo 写到一半的 .mp4.part（obs_control.clean_stale_parts）。
     返回转好的 MP4。"""
+    if before is not None:
+        obs_control.clean_stale_parts(out_dir, before, log=log)
     folder = Path(out_dir) / TEMP_DIR_NAME
     done = []
     for source in sorted(folder.glob("*")) if folder.exists() else []:

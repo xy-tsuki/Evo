@@ -7,7 +7,7 @@
   不要密码时不存旧密码，几份设置挨个试；记下 OBS 在哪，打开便携版时加 --portable
 - 录一局（要 ffmpeg 和显卡编码器做一段假的 OBS 录像）：开始、记事件、停下，OBS 的 MKV 原样转成 MP4 放进保存位置
   （只换封装：画面、声音的编码和帧数不变），旁边 .json 的事件时刻对得上、有缩略图，原文件删掉；
-  OBS 已经在录（玩家自己开的）不动它；OBS 没交出文件；
+  OBS 已经在录（玩家自己开的）不动它；OBS 没交出文件；被强行结束留下的 .mp4.part 下次开录时删掉；
   对局中玩家在 OBS 里停了：不再让它停，录到的那段照常收进 Evo（停下以后的事件不要，用户 11-29 定的）
 - 开始不了：OBS 收下"开始录"但不开始（设置窗口开着，11-29 用户碰到的）说清原因；开始了马上又停了
 - 接进记录程序：录制策略选 OBS、录像开着时，一开始 OBS 没开就帮玩家打开；开局时 OBS 刚打开这一局不录；开着就用 OBS 录；
@@ -698,6 +698,41 @@ class FakeRec:
         self.started = True
 
 
+def stale_part_checks(tmp):
+    """被强行结束（托盘 60 秒强制结束记录程序）时 Evo 写到一半的 .mp4.part：下次开录时 recover_leftovers 顺便删掉。
+    只删月份文件夹里、早就不再改的 .mp4.part；正在写的、别人的文件、成片都不动。"""
+    import obs_engine
+    import os
+
+    out_dir = tmp / "残留"
+    month = out_dir / "2026-12"
+    month.mkdir(parents=True)
+    old = time.time() - 3600
+    stale = month / "2026-12-05_190003_团队死斗.mp4.part"
+    stale.write_bytes(b"half remux")
+    clip = month / "2026-12-05_190003_击杀1.mp4.part"  # 剪高光写到一半的
+    clip.write_bytes(b"half clip")
+    fresh = month / "2026-12-05_210000.mp4.part"  # 别的进程（面板剪高光）正在写的
+    fresh.write_bytes(b"writing")
+    video = month / "2026-12-05_180000.mp4"
+    video.write_bytes(b"video")
+    other = out_dir / "我的文件夹"
+    other.mkdir()
+    foreign = other / "别人的.mp4.part"  # 不是录像的月份文件夹：不是 Evo 的
+    foreign.write_bytes(b"foreign")
+    for path in (stale, clip, video, foreign):
+        os.utime(path, (old, old))
+    logs = []
+    done = obs_engine.recover_leftovers(None, out_dir, log=logs.append, before=time.time())
+    gone = not stale.exists() and not clip.exists()
+    kept = fresh.exists() and video.exists() and foreign.exists()
+    # 名字被残留占着时下一局成片改用 _2：清掉以后原名能用了
+    name_free = obs_control._reserve_recording_output(month / "2026-12-05_190003_团队死斗.mp4")
+    name_free[1].unlink()
+    return {f"上次写到一半的 .mp4.part 下次开录时删掉（{[l for l in logs]}），正在写的、成片、别的文件夹的不动，原名又能用了":
+            done == [] and gone and kept and name_free[0].name == "2026-12-05_190003_团队死斗.mp4"}
+
+
 def match_checks(tmp):
     out = {}
     logs = []
@@ -838,6 +873,7 @@ def main():
         checks.update(portable_checks(tmp))
         checks.update(edge_checks(tmp))
         checks.update(match_checks(tmp))
+        checks.update(stale_part_checks(tmp))
         checks.update(panel_checks(tmp))
         ffmpeg = recorder.find_ffmpeg()
         if ffmpeg:
