@@ -19,6 +19,7 @@
     "counter_mask_level": 200,
     "counter_change": 0.06,
     "counter_confirm_seconds": 0.025,
+    "counter_read": {"scale": 2, "pad": 8, "pattern": "^(\\d{1,2})/?$", "range": [0, 99]},
     "live_counter_followups": 1,
     "tail_counter_followups": 2,
     "objective_similarity": 0.6,
@@ -86,7 +87,7 @@
     "postgame_reads_per_frame": 4,
     "tail_scan_seconds": 2
   },
-  "_说明_mixtape": "团队死斗和子弹时间共用靠上的个人击杀栏。控制用 A/B/C 据点区和简体的 +20 评分已击杀、+5 评分协助击杀提示。中央文字参照图只裁了关键词，来自 2026-11 的简中实战录像。赛后取终局附近少量原速帧，补会在一两张截图间错过的最后数字。开局标题在后台用单独的识别引擎读（主循环的引擎可能同时在用），闲置 opening_engine_idle_seconds 秒就释放（2026-12-06 实测比主引擎多占约 12–15 MB）。控制模式对局中缓存右上角击杀播报（每张 540×250 的 JPEG 约 23 KB、编码约 0.65 毫秒），一局留到赛后的合计不超过 control_feed.max_cache_mb，超过以后的提示不校准。",
+  "_说明_mixtape": "团队死斗和子弹时间共用靠上的个人击杀栏。控制用 A/B/C 据点区和简体的 +20 评分已击杀、+5 评分协助击杀提示。中央文字参照图只裁了关键词，来自 2026-11 的简中实战录像。赛后取终局附近少量原速帧，补会在一两张截图间错过的最后数字。开局标题在后台用单独的识别引擎读（主循环的引擎可能同时在用），闲置 opening_engine_idle_seconds 秒就释放（2026-12-06 实测比主引擎多占约 12–15 MB）。赛后读个人击杀数时把那一小块放大 counter_read.scale 倍、四周补 pad 像素，格式和范围也在 counter_read。控制模式对局中缓存右上角击杀播报（每张 540×250 的 JPEG 约 23 KB、编码约 0.65 毫秒），一局留到赛后的合计不超过 control_feed.max_cache_mb，超过以后的提示不校准。",
 
   "drop_fallback_seconds": 120,
   "_说明_drop_fallback_seconds": "设置页\"从哪里开始录\"选跳伞时（默认，2026-12-01 用户要的）：看到开局画面不开录，认出左下角你的传奇才开录；开局画面以后这么多秒还没认出来（像反馈版 #15 那位，左下角一直认不出），照样开始录，不至于整局漏掉（用户定的 2 分钟）",

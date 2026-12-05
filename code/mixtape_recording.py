@@ -257,13 +257,14 @@ class MixtapeHud:
         return remaining > 0, max(0, remaining - 1)
 
     def read_counter(self, hud, cell):
-        """赛后用同一个识别引擎读两位以内的个人击杀数。"""
+        """赛后用同一个识别引擎读两位以内的个人击杀数（放大倍数、补边、格式和范围见配置 counter_read）。"""
         if cell is None or not cell.size:
             return None
-        cell = cv2.resize(cell, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-        cell = cv2.copyMakeBorder(cell, 8, 8, 8, 8, cv2.BORDER_REPLICATE)
-        value, _ = hud._number(cv2.cvtColor(cell, cv2.COLOR_GRAY2BGR), r"^(\d{1,2})/?$",
-                               (0, 99), hud.cfg["top_right"])
+        rule = self.cfg["counter_read"]
+        scale, pad = rule["scale"], rule["pad"]
+        cell = cv2.resize(cell, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        cell = cv2.copyMakeBorder(cell, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
+        value, _ = hud.read_number(cv2.cvtColor(cell, cv2.COLOR_GRAY2BGR), rule["pattern"], tuple(rule["range"]))
         return value
 
     def tail_cells(self, ffmpeg, video, meta, match_end, geometry):

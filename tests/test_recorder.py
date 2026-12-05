@@ -1738,6 +1738,26 @@ def control_recording_checks(tmp):
     }
 
 
+def counter_read_checks():
+    """赛后读个人击杀数：放大倍数、补边、格式和范围都照 config/recording.json 的 mixtape.counter_read，经 Hud.read_number 读。"""
+    from types import SimpleNamespace
+
+    import hud as hud_module
+    from mixtape_recording import MixtapeHud
+
+    cfg = recorder.load_rules()["mixtape"]
+    rule = cfg["counter_read"]
+    seen = []
+    real = hud_module.Hud.__new__(hud_module.Hud)
+    real.cfg = {"top_right": {"replace": {}, "min_score": 0.5}}
+    real._texts = lambda piece: (seen.append(piece.shape), [("12/", 0.9)])[1]
+    cell = np.zeros((20, 15), np.uint8)
+    value = MixtapeHud(cfg).read_counter(real, cell)
+    expected = (20 * rule["scale"] + 2 * rule["pad"], 15 * rule["scale"] + 2 * rule["pad"], 3)
+    empty = MixtapeHud(cfg).read_counter(SimpleNamespace(), None)
+    return {f"读个人击杀数照配置放大、补边（{seen}），按配置的格式读出 12": value == 12 and seen == [expected] and empty is None}
+
+
 def control_feed_checks():
     from types import SimpleNamespace
     from unittest.mock import patch
@@ -2772,6 +2792,7 @@ def main():
         checks.update(counter_replay_assist_checks(tmp))
         checks.update(control_consecutive_notice_checks(tmp))
         checks.update(control_feed_checks())
+        checks.update(counter_read_checks())
         checks.update(mixtape_publish_checks(tmp))
         checks.update(mixtape_tail_handoff_checks(tmp))
         checks.update(mixtape_uncertain_checks(tmp))

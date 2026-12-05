@@ -258,6 +258,11 @@ class Hud:
         result = self.engine(piece)
         return list(zip(result.txts or (), result.scores or ()))
 
+    def read_number(self, piece, pattern, bounds):
+        """给别的模块用（录像读混合模式的个人击杀数）：照右上角的规则（置信度门槛、易错字替换）读一小块里的一个整数。
+        返回 (值, 置信度)，读不到值是 None。"""
+        return self._number(piece, pattern, bounds, self.cfg["top_right"])
+
     def _number(self, piece, pattern, bounds, top):
         """读一小块里的一个整数（格式和范围都对、置信度够高才算），读不到返回 (None, 置信度或 None)。"""
         return self._number_from_texts(self._texts(piece), pattern, bounds, top)
