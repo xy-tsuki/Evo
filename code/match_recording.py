@@ -1109,6 +1109,9 @@ class MatchRecorder:
                         self.log(f"录像：按控制击杀播报补记了 {added} 个击杀")
                 except Exception as e:  # 校时失败时仍保存原录像和评分标记
                     self.log(f"录像：控制击杀时间校准未完成（{e}）")
+                skipped = getattr(feed, "skipped", 0)
+                if skipped:
+                    self.log(f"录像：控制击杀播报的缓存到上限了，后面 {skipped} 段没留（那几处不校准、不补记漏杀）")
             if replay_assists:
                 try:
                     added = mixture.add_replay_assists(rec.events, replay_assists, start)

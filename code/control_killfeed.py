@@ -149,7 +149,10 @@ def _find_kills(engine, color, own, cfg):
 
 
 class ControlKillFeed:
-    """本人视角只缓存最近一小段播报；终局后结合击杀者和被击杀者核对。"""
+    """本人视角只缓存最近一小段播报；终局后结合击杀者和被击杀者核对。
+    一局里留下的播报截图（评分提示、本人界面消失前后各一段）合计不超过 max_cache_mb：
+    2026-12-06 用两局控制实战录像量过，每张约 23 KB（最大约 36 KB），每段 14 秒约 47 张；
+    不设上限时最坏 24 段提示 + 24 段死亡约 52–81 MB。超过以后的不再留：那几个标记照原样、不校准，也不补记漏杀。"""
 
     def __init__(self, cfg, base, notice_roi):
         self.cfg, self.base, self.notice_roi = cfg, base, notice_roi
@@ -159,6 +162,8 @@ class ControlKillFeed:
         self.losses = deque(maxlen=cfg["max_notices"])
         self.last_name = self.last_own = float("-inf")
         self.last_loss = None
+        self.kept_bytes, self.kept_until = 0, float("-inf")  # 已留下的截图一共多大、留到了哪一刻（每段时间连续，按时刻去重）
+        self.skipped = 0  # 超过上限没留下的段数
 
     def watch(self, frame, t, own_view):
         if own_view:
@@ -180,11 +185,23 @@ class ControlKillFeed:
         if ok:
             self.frames.append((t, jpeg.tobytes()))
 
+    def _retain(self):
+        """把最近这段截图留到赛后；加上没留过的部分超过 max_cache_mb 就不留，返回 None。"""
+        fresh = sum(len(blob) for t, blob in self.frames if t > self.kept_until)
+        if self.kept_bytes + fresh > self.cfg["max_cache_mb"] * 2 ** 20:
+            self.skipped += 1
+            return None
+        self.kept_bytes += fresh
+        self.kept_until = self.frames[-1][0]
+        return tuple(self.frames)
+
     def keep_transition(self):
         """保留退出本人界面前的播报，包括直接进结算、没经过死亡回放的末杀。"""
         if self.frames and self.last_loss != self.last_own:
-            self.losses.append(tuple(self.frames))
             self.last_loss = self.last_own
+            frames = self._retain()
+            if frames is not None:
+                self.losses.append(frames)
 
     def notice(self, frame, event=None):
         if not self.frames:
@@ -192,7 +209,10 @@ class ControlKillFeed:
         if event is not None:
             if "t" not in event or len(self.notices) >= self.cfg["max_notices"]:
                 return
-            self.notices.append((event, [], tuple(self.frames)))
+            frames = self._retain()
+            if frames is None:
+                return
+            self.notices.append((event, [], frames))
         if self.notices:
             marked, crops, _ = self.notices[-1]
             if (len(crops) < self.cfg["notice_max_samples"]

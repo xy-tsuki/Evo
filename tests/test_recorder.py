@@ -1838,7 +1838,25 @@ def control_feed_checks():
          patch.object(control_killfeed, "_victim", return_value=("对手名字", 0.99)), \
          patch.object(control_killfeed, "_decode", side_effect=lambda blob, flags=None: textured if blob == b"hit" else None):
         feed.align(same_target, engine=lambda _: names)
+    # 留到赛后的播报截图有总量上限：重叠的部分只算一次，超过以后的提示和死亡不再留
+    small = dict(feed_cfg, max_cache_mb=3.5 * 100_000 / 2 ** 20)  # 只够 3.5 张 100 KB 的假截图
+    capped = control_killfeed.ControlKillFeed(small, (1920, 1080), cfg["control_kill"]["roi"])
+    blank = np.zeros((1080, 1920, 3), np.uint8)
+    with patch.object(control_killfeed.cv2, "imencode", return_value=(True, np.zeros(100_000, np.uint8))):
+        capped.watch(blank, 0, own_view=True)
+        capped.watch(blank, 0.3, own_view=True)
+        capped.notice(blank, {"kind": "kill", "t": 0.3})  # 留 2 张
+        capped.watch(blank, 0.6, own_view=True)
+        capped.notice(blank, {"kind": "kill", "t": 0.6})  # 只多 1 张（前两张已经留过）
+        capped.watch(blank, 0.9, own_view=True)
+        capped.notice(blank, {"kind": "kill", "t": 0.9})  # 再多 1 张就超了：不留
+        capped.watch(blank, 1.2, own_view=False)
+        capped.watch(blank, 2.5, own_view=False)  # 死亡那段也超了：不留
+    cap_ok = (len(capped.notices) == 2 and not capped.losses and capped.skipped == 2
+              and capped.kept_bytes == 300_000)
+
     return {
+        f"控制播报缓存有总量上限，重叠的只算一次，超过的不留（{len(capped.notices)} 段提示、{capped.skipped} 段没留）": cap_ok,
         "同屏互相击杀，只用本人在左侧的播报": row is not None and row[1].mean() == 200,
         "共享名字前缀的对手不作本人；OCR 合框时能用图标分隔再验证": prefixed_row is None and fused_row is not None,
         "本人头像刚消失时仍留播报，随后停止缓存": transition_ok,
